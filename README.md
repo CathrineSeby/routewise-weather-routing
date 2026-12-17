@@ -1,42 +1,79 @@
-# Routewise — weather-aware route planning
+# Routewise — Weather-aware truck routing
 
-Responsive React + Django app for comparing live route alternatives using forecast weather, load weight, and travel time. Geocoding uses OpenStreetMap Nominatim, driving routes use OSRM, and hourly forecasts use Open-Meteo. No API keys are required.
+Routewise is a React + Django truck-route planning project. It compares route distance, travel time, weather checkpoints, and load-aware risk rules. This repository includes free-tier deployment manifests for Vercel (frontend) and Render (API).
 
-## Run locally
+## Local development
 
-Requires Node 20+ and Python 3.10+.
+Frontend:
 
-```sh
+```bash
 npm install
 npm run dev
 ```
 
-In another terminal:
+API:
 
-```sh
-python -m venv .venv
+```bash
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py runserver
 ```
 
-Vite proxies `/api` to Django during local development. The health endpoint is `GET /api/health/`; analyze a trip with `POST /api/routes/analyze/` and JSON fields `origin`, `destination`, `departure_at` (ISO-8601), `load_weight_lb`, and optional `checkpoint_miles` (10, 25, or 50).
+Health check: `http://127.0.0.1:8000/api/health/`
 
-## Deploy on Render
+## Deployment architecture
 
-1. Push the repository to GitHub.
-2. In Render, choose **New → Blueprint**, select this repository, and apply `render.yaml`.
-3. Render builds the Vite frontend and serves it with Django. Check `/api/health/` on the generated `onrender.com` URL.
+- Vercel builds the Vite frontend from the repository root.
+- Render runs Django with Gunicorn from the repository root.
+- GitHub Pages can publish the frontend demo automatically through `.github/workflows/deploy-pages.yml`.
+- `render.yaml` defines the free Render web service and health check.
+- `vercel.json` defines the Vite build output and proxies `/api/*` to the Render API using `VITE_API_BASE_URL`.
 
-The free Render service sleeps after inactivity, so the first request may be slow. Public routing and forecast providers have rate limits and no uptime guarantee. OSRM uses a standard passenger-car driving profile and does not account for truck height, weight, hazmat, or road restrictions. Verify truck suitability and live road advisories before departure.
+## Deploy the API to Render
 
-## Risk and ranking
+1. Push this repository to GitHub.
+2. In Render, choose **New → Blueprint** and select this repository.
+3. Render detects `render.yaml` and creates `routewise-api` on the free plan.
+4. Open `/api/health/` on the Render URL and confirm it returns HTTP 200.
+5. Copy the API origin, for example `https://routewise-api.onrender.com`.
 
-Each checkpoint uses its estimated arrival time. Wind, rain, and snow are classified by the project thresholds; load overrides apply for high winds. Route ranking is lexicographic: fewest severe/no-travel miles, fewest high-risk miles, lowest average risk, shortest duration. The slider displays checkpoint conditions from arrival through 48 hours later.
+The manifest sets `DEBUG=False`, generates `SECRET_KEY`, and configures the Render hostname. If Render assigns a different hostname, update `ALLOWED_HOSTS` in the Render service environment before redeploying. Free services may sleep after inactivity; the first request can be slow.
 
-## Project structure
+## Deploy the frontend to Vercel
 
-- `src/` — React app and responsive styles
-- `backend/` — Django settings, URLs, and WSGI entrypoint
-- `routing/` — geocoding, route analysis, forecast sampling, and risk classification
-- `render.yaml` — free-tier Render deployment blueprint
+1. In Vercel, choose **Add New → Project** and import this GitHub repository.
+2. Keep the framework as **Vite** and the root directory as the repository root.
+3. Add this environment variable before deploying:
+
+   ```text
+   VITE_API_BASE_URL=https://routewise-api.onrender.com
+   ```
+
+4. Deploy with the repository's `vercel.json` settings.
+5. Open the Vercel URL and verify the dashboard loads.
+
+`VITE_` variables are exposed to browser code. Put only the public API origin there—never provider secrets or private tokens. Redeploy after changing a Vercel environment variable.
+
+## GitHub Pages demo
+
+After the repository is pushed, open **Settings → Pages**, choose **GitHub Actions** as the source, and run the **Deploy frontend to GitHub Pages** workflow under the Actions tab. The demo will be available at `https://<github-user>.github.io/routewise-weather-routing/`. It uses the built-in demo routes unless a backend origin is configured for the build.
+
+## Free provider notes
+
+The API can use public Nominatim, OSRM, and Open-Meteo endpoints as implemented in the backend. Respect each provider's usage policy and add a proper application User-Agent where required. Public free endpoints are not an uptime guarantee, so test provider failures before a live demo.
+
+## Submission checklist
+
+- [ ] GitHub repository is public and contains `src/`, `backend/`, `routing/`, `render.yaml`, `vercel.json`, `package.json`, and `requirements.txt`.
+- [ ] Render `/api/health/` returns HTTP 200.
+- [ ] Vercel deployment opens successfully.
+- [ ] Vercel has `VITE_API_BASE_URL` set to the Render origin and was redeployed afterward.
+- [ ] Test the route form with a normal load and a load above 40,000 lb.
+- [ ] Confirm browser requests reach the Render API and inspect failures in the Network panel.
+- [ ] Record a 5–10 minute walkthrough covering inputs, routes, checkpoint risks, recommendation, and forecast control.
+- [ ] Submit the GitHub URL, Vercel URL, Render API URL, and Loom URL.
+
+## Scope note
+
+The dashboard includes a deterministic demo state for offline use and calls the Django API when the form is submitted. The API uses public Nominatim, OSRM, and Open-Meteo services; provider outages return a clearly labelled demo fallback. A deployed URL still requires connecting the repository to your own Render and Vercel accounts.
