@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: routewise-weather-routing
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && npm install && npm run build && python manage.py collectstatic --noinput
+    startCommand: gunicorn backend.wsgi:application --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: ALLOWED_HOSTS
+        value: ".onrender.com,localhost,127.0.0.1"
